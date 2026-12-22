@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FH: Developers — Подключение</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./helpy.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <img id="background-a" src="./assets/background-01.png" alt="">
+    <img id="background-b" alt="">
+  </div>
+  <main>
+    <header>
+      <img class="logo" src="./assets/logo.png" alt="FH: Developers Edition">
+      <button id="music-toggle" type="button" aria-pressed="false">Включить музыку</button>
+    </header>
+    <section class="creators" aria-labelledby="creators-title">
+      <h1 id="creators-title">Создатели проекта</h1>
+      <ul>
+        <li><img src="./assets/connector.jpg" alt="" width="64" height="64"><span>ℂ⭕ℕℕ𝔼ℂ𝕋⭕ℝ</span></li>
+        <li><img src="./assets/joseph-sans.jpg" alt="" width="64" height="64"><span>Joseph Sans</span></li>
+      </ul>
+    </section>
+    <aside class="helpy">
+      <p id="tip">Нажми F4, чтобы открыть меню персонажей и классов.</p>
+      <canvas id="helpy" width="400" height="400" role="img" aria-label="Хелпи"><img src="./assets/helpy.png" alt="Хелпи"></canvas>
+    </aside>
+    <section class="loading" aria-label="Подключение">
+      <div class="loading-label"><span id="status">Подключаемся к серверу…</span><span id="map"></span></div>
+      <progress id="progress" max="100" aria-label="Загрузка файлов"></progress>
+      <p id="file"></p>
+    </section>
+    <footer><span>Автор режима: sergeant</span><span>Спасибо всем разработчикам FH: Developers</span></footer>
+  </main>
+  <audio id="music" preload="none"></audio>
+</body>
+</html>
