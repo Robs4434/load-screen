@@ -7,11 +7,12 @@
 html { font-size: clamp(14px, min(1vw, 1.75vh), 32px); }
 body { margin: 0; color: #eee; background: #070707; font-family: Share, Consolas, monospace; }
 .backdrop, .backdrop img, .backdrop::after { position: fixed; inset: 0; width: 100%; height: 100%; }
-.backdrop { pointer-events: none; }
-.backdrop img { object-fit: cover; object-position: center 40%; }
+.backdrop { pointer-events: none; background: #070707; }
+.backdrop img { object-fit: cover; object-position: center 40%; background: #070707; }
 #background-a, #background-b {
   opacity: 1;
   transform: scale(1);
+  will-change: transform, opacity;
 }
 #background-b { opacity: 0; }
 .backdrop::after {
