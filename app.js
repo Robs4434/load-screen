@@ -36,6 +36,7 @@ var playAttempt = 0;
 music.volume = 0.22;
 
 function updateMusicButton() {
+  if (!musicToggle) return;
   musicToggle.textContent = music.paused ? 'Включить музыку' : 'Выключить музыку';
   musicToggle.setAttribute('aria-pressed', String(!music.paused));
 }
@@ -66,20 +67,23 @@ music.addEventListener('error', function () {
   if (consecutiveErrors < playlist.length && wantsMusic) nextTrack();
   else updateMusicButton();
 });
-musicToggle.addEventListener('click', function () {
-  wantsMusic = music.paused;
-  if (!wantsMusic) {
-    playAttempt++;
-    music.pause();
-    return;
-  }
-  if (music.volume === 0) music.volume = 0.22;
-  if (consecutiveErrors >= playlist.length) {
-    consecutiveErrors = 0;
-    music.load();
-  }
-  playMusic();
-});
+
+if (musicToggle) {
+  musicToggle.addEventListener('click', function () {
+    wantsMusic = music.paused;
+    if (!wantsMusic) {
+      playAttempt++;
+      music.pause();
+      return;
+    }
+    if (music.volume === 0) music.volume = 0.22;
+    if (consecutiveErrors >= playlist.length) {
+      consecutiveErrors = 0;
+      music.load();
+    }
+    playMusic();
+  });
+}
 
 window.GameDetails = function (_name, _url, map, _max, _steam, _mode, volume) {
   mapName.textContent = map || '';
@@ -374,9 +378,9 @@ var backgroundCandidates = [
 var bgA = document.getElementById('background-a');
 var bgB = document.getElementById('background-b');
 
-var BG_CYCLE = 32000;       // смена начинается раз в 32 секунды
-var BG_FADE = 3500;         // растворение 3.5 секунды
-var BG_ZOOM_RATE = 0.016;   // медленнее, чем было; экспоненциально, без предела
+var BG_CYCLE = 32000;
+var BG_FADE = 3500;
+var BG_ZOOM_RATE = 0.016;
 
 var activeLayer = bgA;
 var incomingLayer = bgB;
@@ -468,7 +472,6 @@ function beginFade() {
     incomingScale = 1;
     setLayer(incomingLayer, 0, 1);
 
-    // Даём браузеру/CEF отрисовать исходное состояние перед стартом перехода
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
         fading = true;
@@ -495,7 +498,6 @@ function tick(now) {
   } else {
     var t = (now - fadeStart) / BG_FADE;
     if (t >= 1) {
-      // Завершаем растворение и меняем слои
       var tmp = activeLayer;
       activeLayer = incomingLayer;
       incomingLayer = tmp;
