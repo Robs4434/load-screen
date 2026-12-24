@@ -138,41 +138,98 @@ function applySteamProfile(listElement, index, profile) {
   }
 }
 
+function extractTag(text, tag) {
+  var re = new RegExp(
+    '<' + tag + '>\\s*(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?\\s*</' + tag + '>',
+    'i'
+  );
+  var m = text.match(re);
+  if (!m) return null;
+  return m[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim();
+}
+
+function parseSteamXml(text) {
+  if (!text) return null;
+  var name = extractTag(text, 'steamID');
+  var avatar = extractTag(text, 'avatarFull');
+  if (!name && !avatar) return null;
+  return { name: name, avatar: avatar };
+}
+
 function fetchSteamProfile(steamPath, callback) {
   var steamUrl = 'https://steamcommunity.com/' + steamPath + '?xml=1';
+  var enc = encodeURIComponent(steamUrl);
+
   var proxies = [
-    'https://api.allorigins.win/raw?url=' + encodeURIComponent(steamUrl),
-    'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(steamUrl)
+    { url: 'https://api.codetabs.com/v1/proxy?quest=' + enc, json: false },
+    { url: 'https://api.allorigins.win/raw?url=' + enc, json: false },
+    { url: 'https://api.allorigins.win/get?url=' + enc, json: true },
+    { url: 'https://corsproxy.io/?url=' + enc, json: false },
+    { url: 'https://thingproxy.freeboard.io/fetch/' + steamUrl, json: false }
   ];
+
   var proxyIndex = 0;
 
   function tryNext() {
     if (proxyIndex >= proxies.length) return;
-    var url = proxies[proxyIndex++];
+
+    var proxy = proxies[proxyIndex++];
     var xhr = new XMLHttpRequest();
-    xhr.open('GET', url, true);
-    xhr.timeout = 7000;
+    var done = false;
+
+    var timer = setTimeout(function () {
+      if (!done) {
+        done = true;
+        try { xhr.abort(); } catch (e) {}
+        tryNext();
+      }
+    }, 5000);
+
+    xhr.open('GET', proxy.url, true);
+
     xhr.onreadystatechange = function () {
-      if (xhr.readyState !== 4) return;
+      if (xhr.readyState !== 4 || done) return;
+      done = true;
+      clearTimeout(timer);
+
       if (xhr.status >= 200 && xhr.status < 300) {
         var text = xhr.responseText || '';
-        var nameMatch =
-          text.match(/<steamID><!\[CDATA\[(.*?)\]\]><\/steamID>/) ||
-          text.match(/<steamID>(.*?)<\/steamID>/);
-        var avatarMatch =
-          text.match(/<avatarFull><!\[CDATA\[(.*?)\]\]><\/avatarFull>/) ||
-          text.match(/<avatarFull>(.*?)<\/avatarFull>/);
-        var name = nameMatch && nameMatch[1];
-        var avatar = avatarMatch && avatarMatch[1];
-        if (name || avatar) {
-          callback({ name: name, avatar: avatar });
+
+        if (proxy.json) {
+          try {
+            var json = JSON.parse(text);
+            text = json && json.contents ? json.contents : '';
+          } catch (e) {
+            text = '';
+          }
+        }
+
+        var profile = parseSteamXml(text);
+        if (profile && (profile.name || profile.avatar)) {
+          callback(profile);
           return;
         }
       }
+
       tryNext();
     };
-    xhr.onerror = tryNext;
-    xhr.ontimeout = tryNext;
+
+    xhr.onerror = function () {
+      if (!done) {
+        done = true;
+        clearTimeout(timer);
+        tryNext();
+      }
+    };
+
+    xhr.ontimeout = function () {
+      if (!done) {
+        done = true;
+        clearTimeout(timer);
+        tryNext();
+      }
+    };
+
     xhr.send();
   }
 
@@ -218,9 +275,11 @@ var teamMembers = [
 function renderList(listElement, items) {
   if (!listElement) return;
   listElement.innerHTML = '';
+
   items.forEach(function (item) {
     listElement.appendChild(createSteamItem(item.fallbackAvatar || EMPTY_AVATAR, item.fallbackName));
   });
+
   items.forEach(function (item, index) {
     fetchSteamProfile(item.steamPath, function (profile) {
       applySteamProfile(listElement, index, profile);
@@ -254,17 +313,17 @@ var bgB = document.getElementById('background-b');
 var current = bgA;
 var incoming = bgB;
 
-/* Дольше держим, дальше приближаем */
-var BG_INTERVAL = 22000;   // полная смена раз в 22 секунды
-var BG_FADE = 2600;        // плавное растворение 2.6 секунды
-var BG_ZOOM = 16000;       // приближение идёт 16 секунд
-var BG_ZOOM_SCALE = 1.35;  // и доходит до масштаба 1.35
+/* Дольше держим, сильнее приближаем */
+var BG_INTERVAL = 28000;   // полная смена раз в 28 секунд
+var BG_FADE = 3200;        // плавное растворение 3.2 секунды
+var BG_ZOOM = 20000;       // приближение идёт 20 секунд
+var BG_ZOOM_SCALE = 1.65;  // и доходит до масштаба 1.65
 
-var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 var bgPool = [];
 var bgPoolIdx = 0;
 var validBackgrounds = backgroundCandidates.slice();
 var lastBg = null;
+var bgTimer = null;
 
 function shuffle(array) {
   var a = array.slice();
@@ -327,11 +386,6 @@ function pickNext() {
 }
 
 function showBackground(src) {
-  if (reducedMotion) {
-    current.src = src;
-    return;
-  }
-
   preloadImage(src).then(function (okSrc) {
     if (!okSrc) {
       showBackground(pickNext());
@@ -355,7 +409,7 @@ function showBackground(src) {
       current = incoming;
       incoming = tmp;
       resetLayer(incoming);
-    }, BG_FADE + 120);
+    }, BG_FADE + 150);
   });
 }
 
@@ -367,7 +421,7 @@ function startBackgroundCycle() {
   current.src = bgPool[0];
   startZoom(current);
 
-  setInterval(function () {
+  bgTimer = setInterval(function () {
     showBackground(pickNext());
   }, BG_INTERVAL);
 }
