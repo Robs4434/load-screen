@@ -13,23 +13,19 @@ body { margin: 0; color: #eee; background: #070707; font-family: Share, Consolas
   width: 100%;
   height: 100%;
 }
-.backdrop { pointer-events: none; background: #070707; overflow: hidden; }
+.backdrop { pointer-events: none; background: #000; overflow: hidden; }
 
 .backdrop img {
-  width: 100vw;
-  height: 100vh;
-  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;        /* без растягивания и обрезки под экран */
   object-position: center center;
   transform-origin: center center;
-  background: #070707;
+  background: #000;
+  opacity: 0;
+  transform: scale(1);
   will-change: transform, opacity;
 }
-
-#background-a, #background-b {
-  opacity: 1;
-  transform: scale(1);
-}
-#background-b { opacity: 0; }
 
 .backdrop::after {
   content: "";
