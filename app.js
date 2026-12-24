@@ -103,6 +103,11 @@ var EMPTY_AVATAR =
     '</svg>'
   );
 
+function fixHttps(url) {
+  if (!url) return null;
+  return url.replace(/^http:\/\//i, 'https://');
+}
+
 function createSteamItem(fallbackAvatar, fallbackName) {
   var li = document.createElement('li');
   var img = document.createElement('img');
@@ -125,11 +130,12 @@ function applySteamProfile(listElement, index, profile) {
   if (!profile || !listElement) return;
   var li = listElement.children[index];
   if (!li) return;
+
   if (profile.avatar) {
     var img = li.querySelector('img');
     if (img) {
       img.onerror = function () { img.onerror = null; img.src = EMPTY_AVATAR; };
-      img.src = profile.avatar;
+      img.src = fixHttps(profile.avatar);
     }
   }
   if (profile.name) {
@@ -156,84 +162,120 @@ function parseSteamXml(text) {
   return { name: name, avatar: avatar };
 }
 
-function fetchSteamProfile(steamPath, callback) {
-  var steamUrl = 'https://steamcommunity.com/' + steamPath + '?xml=1';
-  var enc = encodeURIComponent(steamUrl);
+function parsePlayerDb(text) {
+  try {
+    var json = JSON.parse(text);
+    var p = json && json.data && json.data.player;
+    if (!p) return null;
+    return {
+      name: p.username || null,
+      avatar: p.avatar || null
+    };
+  } catch (e) {
+    return null;
+  }
+}
 
-  var proxies = [
-    { url: 'https://api.codetabs.com/v1/proxy?quest=' + enc, json: false },
-    { url: 'https://api.allorigins.win/raw?url=' + enc, json: false },
-    { url: 'https://api.allorigins.win/get?url=' + enc, json: true },
-    { url: 'https://corsproxy.io/?url=' + enc, json: false },
-    { url: 'https://thingproxy.freeboard.io/fetch/' + steamUrl, json: false }
-  ];
+function getCleanSteamId(steamPath) {
+  if (steamPath.indexOf('profiles/') === 0) return steamPath.slice('profiles/'.length);
+  if (steamPath.indexOf('id/') === 0) return steamPath.slice('id/'.length);
+  return steamPath;
+}
 
-  var proxyIndex = 0;
-
-  function tryNext() {
-    if (proxyIndex >= proxies.length) return;
-
-    var proxy = proxies[proxyIndex++];
+function requestText(url, timeoutMs) {
+  return new Promise(function (resolve) {
     var xhr = new XMLHttpRequest();
     var done = false;
-
     var timer = setTimeout(function () {
       if (!done) {
         done = true;
         try { xhr.abort(); } catch (e) {}
-        tryNext();
+        resolve(null);
       }
-    }, 5000);
+    }, timeoutMs || 8000);
 
-    xhr.open('GET', proxy.url, true);
-
+    xhr.open('GET', url, true);
     xhr.onreadystatechange = function () {
       if (xhr.readyState !== 4 || done) return;
       done = true;
       clearTimeout(timer);
-
       if (xhr.status >= 200 && xhr.status < 300) {
-        var text = xhr.responseText || '';
+        resolve(xhr.responseText || '');
+      } else {
+        resolve(null);
+      }
+    };
+    xhr.onerror = function () {
+      if (!done) {
+        done = true;
+        clearTimeout(timer);
+        resolve(null);
+      }
+    };
+    xhr.send();
+  });
+}
 
-        if (proxy.json) {
+function fetchSteamProfile(steamPath, callback) {
+  var cleanId = getCleanSteamId(steamPath);
+  var steamXmlUrl = 'https://steamcommunity.com/' + steamPath + '?xml=1';
+  var encXml = encodeURIComponent(steamXmlUrl);
+
+  var candidates = [
+    {
+      kind: 'playerdb',
+      url: 'https://playerdb.co/api/player/steam/' + encodeURIComponent(cleanId)
+    },
+    {
+      kind: 'xml',
+      url: 'https://api.codetabs.com/v1/proxy?quest=' + encXml
+    },
+    {
+      kind: 'xml',
+      url: 'https://api.allorigins.win/raw?url=' + encXml
+    },
+    {
+      kind: 'xml-json',
+      url: 'https://api.allorigins.win/get?url=' + encXml
+    }
+  ];
+
+  var index = 0;
+
+  function next() {
+    if (index >= candidates.length) {
+      callback(null);
+      return;
+    }
+
+    var item = candidates[index++];
+    requestText(item.url, 8000).then(function (text) {
+      if (text) {
+        var body = text;
+
+        if (item.kind === 'xml-json') {
           try {
-            var json = JSON.parse(text);
-            text = json && json.contents ? json.contents : '';
+            var wrap = JSON.parse(text);
+            body = wrap && wrap.contents ? wrap.contents : '';
           } catch (e) {
-            text = '';
+            body = '';
           }
         }
 
-        var profile = parseSteamXml(text);
+        var profile = null;
+        if (item.kind === 'playerdb') profile = parsePlayerDb(body);
+        else profile = parseSteamXml(body);
+
         if (profile && (profile.name || profile.avatar)) {
           callback(profile);
           return;
         }
       }
-
-      tryNext();
-    };
-
-    xhr.onerror = function () {
-      if (!done) {
-        done = true;
-        clearTimeout(timer);
-        tryNext();
-      }
-    };
-
-    xhr.ontimeout = function () {
-      if (!done) {
-        done = true;
-        clearTimeout(timer);
-        tryNext();
-      }
-    };
-
-    xhr.send();
+      setTimeout(next, 150);
+    });
   }
 
-  tryNext();
+  next();
 }
 
 function ensureList(id, sectionSelector) {
@@ -272,6 +314,28 @@ var teamMembers = [
   { steamPath: 'id/PageNotFoundERROR404', fallbackName: 'PageNotFoundERROR404' }
 ];
 
+var steamQueue = [];
+var steamBusy = false;
+
+function enqueueSteam(listElement, index, steamPath) {
+  steamQueue.push({ list: listElement, index: index, path: steamPath });
+}
+
+function processSteamQueue() {
+  if (steamBusy || !steamQueue.length) return;
+  steamBusy = true;
+
+  var job = steamQueue.shift();
+  fetchSteamProfile(job.path, function (profile) {
+    if (profile) applySteamProfile(job.list, job.index, profile);
+
+    setTimeout(function () {
+      steamBusy = false;
+      processSteamQueue();
+    }, 450);
+  });
+}
+
 function renderList(listElement, items) {
   if (!listElement) return;
   listElement.innerHTML = '';
@@ -281,9 +345,7 @@ function renderList(listElement, items) {
   });
 
   items.forEach(function (item, index) {
-    fetchSteamProfile(item.steamPath, function (profile) {
-      applySteamProfile(listElement, index, profile);
-    });
+    enqueueSteam(listElement, index, item.steamPath);
   });
 }
 
@@ -292,11 +354,12 @@ try {
   var teamList = ensureList('team-list', '.creators.team');
   renderList(creatorsList, owners);
   renderList(teamList, teamMembers);
+  processSteamQueue();
 } catch (e) {
   // Карточки не должны ломать запуск фона
 }
 
-/* ---------- Фоны ---------- */
+/* ---------- Фоны: непрерывный плавный зум без предела + растворение ---------- */
 var backgroundCandidates = [
   './assets/background-01.png',
   './assets/background-02.png',
@@ -310,20 +373,29 @@ var backgroundCandidates = [
 
 var bgA = document.getElementById('background-a');
 var bgB = document.getElementById('background-b');
-var current = bgA;
-var incoming = bgB;
 
-/* Дольше держим, сильнее приближаем */
-var BG_INTERVAL = 28000;   // полная смена раз в 28 секунд
-var BG_FADE = 3200;        // плавное растворение 3.2 секунды
-var BG_ZOOM = 20000;       // приближение идёт 20 секунд
-var BG_ZOOM_SCALE = 1.65;  // и доходит до масштаба 1.65
+var BG_CYCLE = 32000;       // смена начинается раз в 32 секунды
+var BG_FADE = 3500;         // растворение 3.5 секунды
+var BG_ZOOM_RATE = 0.016;   // медленнее, чем было; экспоненциально, без предела
 
+var activeLayer = bgA;
+var incomingLayer = bgB;
+
+var activeScale = 1;
+var incomingScale = 1;
+var activeOpacity = 1;
+var incomingOpacity = 0;
+
+var fading = false;
+var fadeStart = 0;
+var nextFadeAt = 0;
+var loadingNext = false;
+var started = false;
+var lastFrame = 0;
+
+var failed = {};
 var bgPool = [];
 var bgPoolIdx = 0;
-var validBackgrounds = backgroundCandidates.slice();
-var lastBg = null;
-var bgTimer = null;
 
 function shuffle(array) {
   var a = array.slice();
@@ -336,103 +408,142 @@ function shuffle(array) {
   return a;
 }
 
+function easeInOut(t) {
+  t = Math.max(0, Math.min(1, t));
+  return t * t * (3 - 2 * t);
+}
+
+function setLayer(layer, opacity, scale) {
+  layer.style.opacity = String(opacity);
+  layer.style.transform = 'scale(' + scale.toFixed(5) + ')';
+}
+
 function preloadImage(src) {
   return new Promise(function (resolve) {
     var done = false;
     var img = new Image();
     var timer = setTimeout(function () {
       if (!done) { done = true; resolve(null); }
-    }, 3500);
+    }, 4000);
     img.onload = function () {
       if (!done) { done = true; clearTimeout(timer); resolve(src); }
     };
     img.onerror = function () {
-      if (!done) { done = true; clearTimeout(timer); resolve(null); }
+      if (!done) { done = true; clearTimeout(timer); failed[src] = true; resolve(null); }
     };
     img.src = src;
   });
 }
 
-function startZoom(el) {
-  el.style.transition = 'none';
-  el.style.transform = 'scale(1)';
-  void el.offsetWidth;
-  el.style.transition = 'transform ' + BG_ZOOM + 'ms linear';
-  el.style.transform = 'scale(' + BG_ZOOM_SCALE + ')';
-}
-
-function resetLayer(el) {
-  el.style.transition = 'none';
-  el.style.opacity = '0';
-  el.style.transform = 'scale(1)';
+function buildPool(list) {
+  var valid = list.filter(function (src) { return !failed[src]; });
+  if (!valid.length) valid = ['./assets/background-01.png'];
+  return shuffle(valid);
 }
 
 function pickNext() {
-  if (!bgPool.length) return backgroundCandidates[0];
+  if (!bgPool.length) bgPool = buildPool(backgroundCandidates);
   if (bgPoolIdx >= bgPool.length) {
-    bgPool = shuffle(validBackgrounds);
+    bgPool = buildPool(backgroundCandidates);
     bgPoolIdx = 0;
   }
-  var next = bgPool[bgPoolIdx++];
-  if (validBackgrounds.length > 1 && next === lastBg) {
-    if (bgPoolIdx >= bgPool.length) {
-      bgPool = shuffle(validBackgrounds);
-      bgPoolIdx = 0;
-    }
-    next = bgPool[bgPoolIdx++];
-  }
-  lastBg = next;
-  return next;
+  return bgPool[bgPoolIdx++];
 }
 
-function showBackground(src) {
+function beginFade() {
+  if (fading || loadingNext) return;
+  loadingNext = true;
+
+  var src = pickNext();
   preloadImage(src).then(function (okSrc) {
+    loadingNext = false;
     if (!okSrc) {
-      showBackground(pickNext());
+      beginFade();
       return;
     }
 
-    incoming.src = okSrc;
-    resetLayer(incoming);
-    void incoming.offsetWidth;
+    incomingLayer.src = okSrc;
+    incomingLayer.style.transition = 'none';
+    incomingOpacity = 0;
+    incomingScale = 1;
+    setLayer(incomingLayer, 0, 1);
 
-    incoming.style.transition =
-      'opacity ' + BG_FADE + 'ms ease-in-out, transform ' + BG_ZOOM + 'ms linear';
-    incoming.style.opacity = '1';
-    incoming.style.transform = 'scale(' + BG_ZOOM_SCALE + ')';
-
-    current.style.transition = 'opacity ' + BG_FADE + 'ms ease-in-out';
-    current.style.opacity = '0';
-
-    setTimeout(function () {
-      var tmp = current;
-      current = incoming;
-      incoming = tmp;
-      resetLayer(incoming);
-    }, BG_FADE + 150);
+    // Даём браузеру/CEF отрисовать исходное состояние перед стартом перехода
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        fading = true;
+        fadeStart = performance.now();
+      });
+    });
   });
 }
 
-function startBackgroundCycle() {
-  bgPool = shuffle(validBackgrounds);
-  bgPoolIdx = 1;
-  lastBg = bgPool[0];
+function tick(now) {
+  if (!started) return;
 
-  current.src = bgPool[0];
-  startZoom(current);
+  var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+  lastFrame = now;
 
-  bgTimer = setInterval(function () {
-    showBackground(pickNext());
-  }, BG_INTERVAL);
+  var factor = Math.exp(BG_ZOOM_RATE * dt);
+
+  activeScale *= factor;
+  if (fading) incomingScale *= factor;
+
+  if (!fading) {
+    setLayer(activeLayer, 1, activeScale);
+    if (now >= nextFadeAt) beginFade();
+  } else {
+    var t = (now - fadeStart) / BG_FADE;
+    if (t >= 1) {
+      // Завершаем растворение и меняем слои
+      var tmp = activeLayer;
+      activeLayer = incomingLayer;
+      incomingLayer = tmp;
+
+      activeScale = incomingScale;
+      incomingScale = 1;
+      activeOpacity = 1;
+      incomingOpacity = 0;
+
+      setLayer(activeLayer, 1, activeScale);
+      setLayer(incomingLayer, 0, 1);
+
+      fading = false;
+      nextFadeAt = now + BG_CYCLE;
+    } else {
+      var eased = easeInOut(t);
+      activeOpacity = 1 - eased;
+      incomingOpacity = eased;
+      setLayer(activeLayer, activeOpacity, activeScale);
+      setLayer(incomingLayer, incomingOpacity, incomingScale);
+    }
+  }
+
+  requestAnimationFrame(tick);
 }
 
-Promise.all(backgroundCandidates.map(preloadImage)).then(function (results) {
-  var valid = results.filter(function (src) { return !!src; });
-  if (valid.length) validBackgrounds = valid;
-  startBackgroundCycle();
-}).catch(function () {
-  validBackgrounds = ['./assets/background-01.png'];
-  startBackgroundCycle();
+function startBackgrounds() {
+  bgPool = buildPool(backgroundCandidates);
+  bgPoolIdx = 1;
+
+  var initial = bgPool[0];
+  activeLayer.src = initial;
+  activeLayer.style.transition = 'none';
+  activeScale = 1;
+  setLayer(activeLayer, 1, 1);
+
+  incomingLayer.style.transition = 'none';
+  incomingScale = 1;
+  setLayer(incomingLayer, 0, 1);
+
+  started = true;
+  lastFrame = performance.now();
+  nextFadeAt = lastFrame + BG_CYCLE;
+  requestAnimationFrame(tick);
+}
+
+Promise.all(backgroundCandidates.map(preloadImage)).then(function () {
+  startBackgrounds();
 });
 
 /* ---------- Подсказки ---------- */
