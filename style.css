@@ -208,7 +208,7 @@ h1 { margin: 0 0 .85rem; font-size: 1.25rem; font-weight: normal; }
   background: transparent;
   border: 0;
   padding: 0;
-  min-height: 4.1em;
+  min-height: 4.65em;
 }
 
 .tip-progress {
@@ -243,13 +243,16 @@ progress { display: block; width: 100%; height: .3rem; margin-top: .6rem; accent
 footer {
   display: flex;
   justify-content: flex-start;
+  align-items: center;
   flex-wrap: wrap;
+  width: 100%;
   gap: .35rem 2rem;
   color: #aaa;
   font-size: .7rem;
 }
 footer span:last-child {
   margin-left: auto;
+  text-align: right;
 }
 
 @media (max-width: 650px) {
@@ -257,7 +260,7 @@ footer span:last-child {
   .creators-column { padding-top: .4rem; max-width: none; }
   .helpy { grid-column: 1; flex-direction: row; justify-content: flex-end; align-items: end; gap: .5rem; }
   .tip-box { max-width: 14rem; padding: .65rem .75rem .6rem; }
-  .tip-box p, #tip { font-size: .72rem; min-height: 3.6em; }
+  .tip-box p, #tip { font-size: .72rem; min-height: 4.3em; }
   .helpy canvas { width: min(33vw, 9rem, 27vh); }
   .creators.team ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
