@@ -90,43 +90,24 @@ window.GameDetails = (_name, _url, map, _max, _steam, _mode, volume) => {
 mapName.textContent = new URLSearchParams(location.search).get('map') || '';
 playMusic();
 
-/* ---------- Владельцы сервера из Steam ---------- */
-var owners = [
-  {
-    steam: 'CONNICTOR44',
-    fallbackName: 'ℂ⭕ℕℕ𝔼ℂ𝕋⭕ℝ',
-    fallbackAvatar: './assets/connector.jpg'
-  },
-  {
-    steam: '76561198818012863',
-    fallbackName: 'Joseph Sans',
-    fallbackAvatar: './assets/joseph-sans.jpg'
-  }
-];
-
-var creatorsList = document.getElementById('creators-list');
-
-function renderOwners() {
-  if (!creatorsList) return;
-  creatorsList.innerHTML = '';
-  owners.forEach(function (owner) {
-    var li = document.createElement('li');
-    var img = document.createElement('img');
-    img.width = 64;
-    img.height = 64;
-    img.alt = '';
-    img.src = owner.fallbackAvatar;
-    var span = document.createElement('span');
-    span.textContent = owner.fallbackName;
-    li.appendChild(img);
-    li.appendChild(span);
-    creatorsList.appendChild(li);
-  });
+/* ---------- Общий рендер карточек Steam ---------- */
+function createSteamItem(fallbackAvatar, fallbackName) {
+  var li = document.createElement('li');
+  var img = document.createElement('img');
+  img.width = 64;
+  img.height = 64;
+  img.alt = '';
+  img.src = fallbackAvatar;
+  var span = document.createElement('span');
+  span.textContent = fallbackName;
+  li.appendChild(img);
+  li.appendChild(span);
+  return li;
 }
 
-function applySteamProfile(index, player) {
+function applySteamProfile(container, index, player) {
   if (!player) return;
-  var li = creatorsList.children[index];
+  var li = container.children[index];
   if (!li) return;
   if (player.avatar) {
     var img = li.querySelector('img');
@@ -138,10 +119,8 @@ function applySteamProfile(index, player) {
   }
 }
 
-function loadSteamProfile(index) {
-  var owner = owners[index];
-  if (!owner) return;
-  var url = 'https://playerdb.co/api/player/steam/' + encodeURIComponent(owner.steam);
+function loadSteamProfile(container, steamId) {
+  var url = 'https://playerdb.co/api/player/steam/' + encodeURIComponent(steamId);
   var controller = null;
   var timeoutId = null;
   if (typeof AbortController !== 'undefined') {
@@ -156,18 +135,64 @@ function loadSteamProfile(index) {
     })
     .then(function (json) {
       var player = json && json.data && json.data.player;
-      applySteamProfile(index, player);
+      if (player) applySteamProfile(container, Array.prototype.indexOf.call(container.children, container.querySelector('li[data-steam="' + steamId + '"]')), player);
     })
     .catch(function () {
       if (timeoutId) clearTimeout(timeoutId);
-      /* оставляем локальную заглушку */
     });
 }
 
-renderOwners();
-owners.forEach(function (_, i) { loadSteamProfile(i); });
+/* ---------- Создатели проекта ---------- */
+var owners = [
+  { steam: 'CONNICTOR44', fallbackName: 'ℂ⭕ℕℕ𝔼ℂ𝕋⭕ℝ', fallbackAvatar: './assets/connector.jpg' },
+  { steam: '76561198818012863', fallbackName: 'Joseph Sans', fallbackAvatar: './assets/joseph-sans.jpg' }
+];
 
-/* ---------- Фоны: случайный порядок, зум, растворение ---------- */
+var creatorsList = document.getElementById('creators-list');
+
+function renderOwners() {
+  if (!creatorsList) return;
+  creatorsList.innerHTML = '';
+  owners.forEach(function (owner) {
+    var li = createSteamItem(owner.fallbackAvatar, owner.fallbackName);
+    li.dataset.steam = owner.steam;
+    creatorsList.appendChild(li);
+  });
+  owners.forEach(function (owner) {
+    loadSteamProfile(creatorsList, owner.steam);
+  });
+}
+
+/* ---------- Наша команда ---------- */
+var teamMembers = [
+  { steam: '76561199127820127', fallbackName: 'Участник 1', fallbackAvatar: './assets/team-01.jpg' },
+  { steam: '76561199698819913', fallbackName: 'Участник 2', fallbackAvatar: './assets/team-02.jpg' },
+  { steam: '76561199629864965', fallbackName: 'Участник 3', fallbackAvatar: './assets/team-03.jpg' },
+  { steam: '76561199020147973', fallbackName: 'Участник 4', fallbackAvatar: './assets/team-04.jpg' },
+  { steam: '76561199795101456', fallbackName: 'Участник 5', fallbackAvatar: './assets/team-05.jpg' },
+  { steam: '76561198742435753', fallbackName: 'Участник 6', fallbackAvatar: './assets/team-06.jpg' },
+  { steam: 'PageNotFoundERROR404', fallbackName: 'PageNotFoundERROR404', fallbackAvatar: './assets/team-07.jpg' }
+];
+
+var teamList = document.getElementById('team-list');
+
+function renderTeam() {
+  if (!teamList) return;
+  teamList.innerHTML = '';
+  teamMembers.forEach(function (member) {
+    var li = createSteamItem(member.fallbackAvatar, member.fallbackName);
+    li.dataset.steam = member.steam;
+    teamList.appendChild(li);
+  });
+  teamMembers.forEach(function (member) {
+    loadSteamProfile(teamList, member.steam);
+  });
+}
+
+renderOwners();
+renderTeam();
+
+/* ---------- Фоны: случайный первый, ускоренный зум, плавное растворение ---------- */
 var backgrounds = [
   './assets/background-01.png',
   './assets/background-02.png',
@@ -185,10 +210,12 @@ var current = bgA;
 var incoming = bgB;
 var bgPool = [];
 var bgPoolIdx = 0;
-var BG_INTERVAL = 14000;
-var BG_FADE = 1200;
-var BG_ZOOM = 14000;
-var BG_ZOOM_SCALE = 1.1;
+
+var BG_INTERVAL = 12000;   // время между сменами
+var BG_FADE = 2000;        // длительность растворения
+var BG_ZOOM = 8000;        // длительность приближения
+var BG_ZOOM_SCALE = 1.12;  // конечный масштаб
+
 var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function shuffle(array) {
@@ -201,16 +228,8 @@ function shuffle(array) {
 }
 
 function buildPool() {
-  var pool = shuffle(backgrounds.slice());
-  // Первая картинка уже показана через HTML. Не дублируем её сразу.
-  if (pool.length > 1 && pool[0] === backgrounds[0]) {
-    var tmp = pool[0]; pool[0] = pool[1]; pool[1] = tmp;
-  }
-  return pool;
+  return shuffle(backgrounds.slice());
 }
-
-bgPool = buildPool();
-bgPoolIdx = 0;
 
 function pickNext() {
   if (bgPoolIdx >= bgPool.length) {
@@ -233,30 +252,33 @@ function crossfadeTo(src) {
     current.src = src;
     return;
   }
-  // Входящий слой: сброс -> плавный вход с зумом
+
+  // Входящий слой
   incoming.src = src;
   incoming.style.transition = 'none';
   incoming.style.transform = 'scale(1)';
   incoming.style.opacity = '0';
   void incoming.offsetWidth;
   incoming.style.transition =
-    'opacity ' + BG_FADE + 'ms ease, transform ' + BG_ZOOM + 'ms linear';
+    'opacity ' + BG_FADE + 'ms ease-in-out, transform ' + BG_ZOOM + 'ms linear';
   incoming.style.opacity = '1';
   incoming.style.transform = 'scale(' + BG_ZOOM_SCALE + ')';
 
-  // Уходящий слой: только растворение, зум замораживается
-  current.style.transition = 'opacity ' + BG_FADE + 'ms ease';
+  // Уходящий слой
+  current.style.transition = 'opacity ' + BG_FADE + 'ms ease-in-out';
   current.style.opacity = '0';
 
-  // Через время растворения меняем роли слоёв
   setTimeout(function () {
     var tmp = current;
     current = incoming;
     incoming = tmp;
-  }, BG_FADE + 100);
+  }, BG_FADE + 150);
 }
 
-// Первый фон уже в background-a (src задан в HTML). Запускаем зум.
+// Первый фон — случайный
+bgPool = buildPool();
+bgPoolIdx = 1;
+current.src = bgPool[0];
 startZoom(current);
 
 function advance() {
