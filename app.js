@@ -1,12 +1,12 @@
 'use strict';
 
 /* ---------- Прогресс загрузки ---------- */
-const statusText = document.getElementById('status');
-const fileText = document.getElementById('file');
-const progress = document.getElementById('progress');
-const mapName = document.getElementById('map');
-let total = null;
-let needed = null;
+var statusText = document.getElementById('status');
+var fileText = document.getElementById('file');
+var progress = document.getElementById('progress');
+var mapName = document.getElementById('map');
+var total = null;
+var needed = null;
 
 function updateProgress() {
   if (total > 0 && needed !== null) {
@@ -16,23 +16,23 @@ function updateProgress() {
   }
 }
 
-window.SetFilesTotal = count => { total = Number(count); updateProgress(); };
-window.SetFilesNeeded = count => { needed = Number(count); updateProgress(); };
-window.DownloadingFile = name => { fileText.textContent = name || ''; };
-window.SetStatusChanged = status => { if (status) statusText.textContent = status; };
+window.SetFilesTotal = function (count) { total = Number(count); updateProgress(); };
+window.SetFilesNeeded = function (count) { needed = Number(count); updateProgress(); };
+window.DownloadingFile = function (name) { fileText.textContent = name || ''; };
+window.SetStatusChanged = function (status) { if (status) statusText.textContent = status; };
 
 /* ---------- Музыка ---------- */
-const music = document.getElementById('music');
-const musicToggle = document.getElementById('music-toggle');
-const playlist = [
+var music = document.getElementById('music');
+var musicToggle = document.getElementById('music-toggle');
+var playlist = [
   './assets/music/thank-you-for-your-patience.mp3',
   './assets/music/just-add-water.mp3',
   './assets/music/legal-woes.mp3'
 ];
-let track = Math.floor(Math.random() * playlist.length);
-let wantsMusic = true;
-let consecutiveErrors = 0;
-let playAttempt = 0;
+var track = Math.floor(Math.random() * playlist.length);
+var wantsMusic = true;
+var consecutiveErrors = 0;
+var playAttempt = 0;
 music.volume = 0.22;
 
 function updateMusicButton() {
@@ -42,12 +42,14 @@ function updateMusicButton() {
 
 function playMusic() {
   if (!wantsMusic || music.volume === 0) return;
-  const attempt = ++playAttempt;
+  var attempt = ++playAttempt;
   if (!music.getAttribute('src')) music.src = playlist[track];
-  const playing = music.play();
-  if (playing) playing.catch(() => {
-    if (attempt === playAttempt) updateMusicButton();
-  });
+  var playing = music.play();
+  if (playing && typeof playing.catch === 'function') {
+    playing.catch(function () {
+      if (attempt === playAttempt) updateMusicButton();
+    });
+  }
 }
 
 function nextTrack() {
@@ -57,14 +59,14 @@ function nextTrack() {
 }
 
 music.addEventListener('ended', nextTrack);
-music.addEventListener('playing', () => { consecutiveErrors = 0; updateMusicButton(); });
+music.addEventListener('playing', function () { consecutiveErrors = 0; updateMusicButton(); });
 music.addEventListener('pause', updateMusicButton);
-music.addEventListener('error', () => {
+music.addEventListener('error', function () {
   consecutiveErrors++;
   if (consecutiveErrors < playlist.length && wantsMusic) nextTrack();
   else updateMusicButton();
 });
-musicToggle.addEventListener('click', () => {
+musicToggle.addEventListener('click', function () {
   wantsMusic = music.paused;
   if (!wantsMusic) {
     playAttempt++;
@@ -79,7 +81,7 @@ musicToggle.addEventListener('click', () => {
   playMusic();
 });
 
-window.GameDetails = (_name, _url, map, _max, _steam, _mode, volume) => {
+window.GameDetails = function (_name, _url, map, _max, _steam, _mode, volume) {
   mapName.textContent = map || '';
   if (volume !== '' && volume != null && Number.isFinite(Number(volume))) {
     music.volume = Math.max(0, Math.min(1, Number(volume))) * 0.35;
@@ -108,7 +110,10 @@ function createSteamItem(fallbackAvatar, fallbackName) {
   img.height = 64;
   img.alt = '';
   img.src = fallbackAvatar || EMPTY_AVATAR;
-  img.onerror = function () { img.onerror = null; img.src = EMPTY_AVATAR; };
+  img.onerror = function () {
+    img.onerror = null;
+    img.src = EMPTY_AVATAR;
+  };
   var span = document.createElement('span');
   span.textContent = fallbackName || '';
   li.appendChild(img);
@@ -116,82 +121,121 @@ function createSteamItem(fallbackAvatar, fallbackName) {
   return li;
 }
 
-function applySteamProfile(listElement, index, player) {
-  if (!player) return;
+function applySteamProfile(listElement, index, profile) {
+  if (!profile || !listElement) return;
   var li = listElement.children[index];
   if (!li) return;
-  if (player.avatar) {
+  if (profile.avatar) {
     var img = li.querySelector('img');
-    if (img) img.src = player.avatar;
+    if (img) {
+      img.onerror = function () { img.onerror = null; img.src = EMPTY_AVATAR; };
+      img.src = profile.avatar;
+    }
   }
-  if (player.username) {
+  if (profile.name) {
     var span = li.querySelector('span');
-    if (span) span.textContent = player.username;
+    if (span) span.textContent = profile.name;
   }
 }
 
-function loadSteamProfile(listElement, index, steamId) {
-  var xhr = new XMLHttpRequest();
-  xhr.open('GET', 'https://playerdb.co/api/player/steam/' + encodeURIComponent(steamId), true);
-  xhr.timeout = 7000;
-  xhr.onreadystatechange = function () {
-    if (xhr.readyState !== 4) return;
-    if (xhr.status >= 200 && xhr.status < 300) {
-      try {
-        var json = JSON.parse(xhr.responseText);
-        var player = json && json.data && json.data.player;
-        if (player) applySteamProfile(listElement, index, player);
-      } catch (e) {}
-    }
-  };
-  xhr.send();
+function fetchSteamProfile(steamPath, callback) {
+  var steamUrl = 'https://steamcommunity.com/' + steamPath + '?xml=1';
+  var proxies = [
+    'https://api.allorigins.win/raw?url=' + encodeURIComponent(steamUrl),
+    'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(steamUrl)
+  ];
+  var proxyIndex = 0;
+
+  function tryNext() {
+    if (proxyIndex >= proxies.length) return;
+    var url = proxies[proxyIndex++];
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', url, true);
+    xhr.timeout = 7000;
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      if (xhr.status >= 200 && xhr.status < 300) {
+        var text = xhr.responseText || '';
+        var nameMatch =
+          text.match(/<steamID><!\[CDATA\[(.*?)\]\]><\/steamID>/) ||
+          text.match(/<steamID>(.*?)<\/steamID>/);
+        var avatarMatch =
+          text.match(/<avatarFull><!\[CDATA\[(.*?)\]\]><\/avatarFull>/) ||
+          text.match(/<avatarFull>(.*?)<\/avatarFull>/);
+        var name = nameMatch && nameMatch[1];
+        var avatar = avatarMatch && avatarMatch[1];
+        if (name || avatar) {
+          callback({ name: name, avatar: avatar });
+          return;
+        }
+      }
+      tryNext();
+    };
+    xhr.onerror = tryNext;
+    xhr.ontimeout = tryNext;
+    xhr.send();
+  }
+
+  tryNext();
+}
+
+function ensureList(id, sectionSelector) {
+  var list = document.getElementById(id);
+  if (list) return list;
+  var section = document.querySelector(sectionSelector);
+  if (!section) return null;
+  list = document.createElement('ul');
+  list.id = id;
+  section.appendChild(list);
+  return list;
 }
 
 /* ---------- Создатели проекта ---------- */
 var owners = [
-  { steam: 'CONNICTOR44', fallbackName: 'ℂ⭕ℕℕ𝔼ℂ𝕋⭕ℝ', fallbackAvatar: './assets/connector.jpg' },
-  { steam: '76561198818012863', fallbackName: 'Joseph Sans', fallbackAvatar: './assets/joseph-sans.jpg' }
+  {
+    steamPath: 'id/CONNICTOR44',
+    fallbackName: 'ℂ⭕ℕℕ𝔼ℂ𝕋⭕ℝ',
+    fallbackAvatar: './assets/connector.jpg'
+  },
+  {
+    steamPath: 'profiles/76561198818012863',
+    fallbackName: 'Joseph Sans',
+    fallbackAvatar: './assets/joseph-sans.jpg'
+  }
 ];
-
-var creatorsList = document.getElementById('creators-list');
-
-function renderOwners() {
-  if (!creatorsList) return;
-  creatorsList.innerHTML = '';
-  owners.forEach(function (owner) {
-    creatorsList.appendChild(createSteamItem(owner.fallbackAvatar, owner.fallbackName));
-  });
-  owners.forEach(function (owner, i) {
-    loadSteamProfile(creatorsList, i, owner.steam);
-  });
-}
 
 /* ---------- Наша команда ---------- */
 var teamMembers = [
-  { steam: '76561199127820127', fallbackName: 'Участник 1', fallbackAvatar: './assets/team-01.jpg' },
-  { steam: '76561199698819913', fallbackName: 'Участник 2', fallbackAvatar: './assets/team-02.jpg' },
-  { steam: '76561199629864965', fallbackName: 'Участник 3', fallbackAvatar: './assets/team-03.jpg' },
-  { steam: '76561199020147973', fallbackName: 'Участник 4', fallbackAvatar: './assets/team-04.jpg' },
-  { steam: '76561199795101456', fallbackName: 'Участник 5', fallbackAvatar: './assets/team-05.jpg' },
-  { steam: '76561198742435753', fallbackName: 'Участник 6', fallbackAvatar: './assets/team-06.jpg' },
-  { steam: 'PageNotFoundERROR404', fallbackName: 'PageNotFoundERROR404', fallbackAvatar: './assets/team-07.jpg' }
+  { steamPath: 'profiles/76561199127820127', fallbackName: 'Участник 1' },
+  { steamPath: 'profiles/76561199698819913', fallbackName: 'Участник 2' },
+  { steamPath: 'profiles/76561199629864965', fallbackName: 'Участник 3' },
+  { steamPath: 'profiles/76561199020147973', fallbackName: 'Участник 4' },
+  { steamPath: 'profiles/76561199795101456', fallbackName: 'Участник 5' },
+  { steamPath: 'profiles/76561198742435753', fallbackName: 'Участник 6' },
+  { steamPath: 'id/PageNotFoundERROR404', fallbackName: 'PageNotFoundERROR404' }
 ];
 
-var teamList = document.getElementById('team-list');
-
-function renderTeam() {
-  if (!teamList) return;
-  teamList.innerHTML = '';
-  teamMembers.forEach(function (member) {
-    teamList.appendChild(createSteamItem(member.fallbackAvatar, member.fallbackName));
+function renderList(listElement, items) {
+  if (!listElement) return;
+  listElement.innerHTML = '';
+  items.forEach(function (item) {
+    listElement.appendChild(createSteamItem(item.fallbackAvatar || EMPTY_AVATAR, item.fallbackName));
   });
-  teamMembers.forEach(function (member, i) {
-    loadSteamProfile(teamList, i, member.steam);
+  items.forEach(function (item, index) {
+    fetchSteamProfile(item.steamPath, function (profile) {
+      applySteamProfile(listElement, index, profile);
+    });
   });
 }
 
-renderOwners();
-renderTeam();
+try {
+  var creatorsList = ensureList('creators-list', '.creators[aria-labelledby="creators-title"]');
+  var teamList = ensureList('team-list', '.creators.team');
+  renderList(creatorsList, owners);
+  renderList(teamList, teamMembers);
+} catch (e) {
+  // Карточки не должны ломать запуск фона
+}
 
 /* ---------- Фоны ---------- */
 var backgroundCandidates = [
@@ -210,124 +254,135 @@ var bgB = document.getElementById('background-b');
 var current = bgA;
 var incoming = bgB;
 
-var BG_INTERVAL = 10000;   // смена каждые 10 секунд
-var BG_FADE = 2200;        // плавное растворение 2.2 секунды
-var BG_ZOOM = 5000;        // заметный зум за 5 секунд
-var BG_ZOOM_SCALE = 1.18;  // конечный масштаб
+var BG_INTERVAL = 11000;
+var BG_FADE = 2200;
+var BG_ZOOM = 11000;
+var BG_ZOOM_SCALE = 1.18;
 
 var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 var bgPool = [];
 var bgPoolIdx = 0;
+var validBackgrounds = backgroundCandidates.slice();
+var bgTimer = null;
 
 function shuffle(array) {
   var a = array.slice();
   for (var i = a.length - 1; i > 0; i--) {
     var j = Math.floor(Math.random() * (i + 1));
-    var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    var tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
   }
   return a;
 }
 
 function preloadImage(src) {
   return new Promise(function (resolve) {
+    var done = false;
     var img = new Image();
-    img.onload = function () { resolve(src); };
-    img.onerror = function () { resolve(null); };
+    var timer = setTimeout(function () {
+      if (!done) { done = true; resolve(null); }
+    }, 3500);
+    img.onload = function () {
+      if (!done) { done = true; clearTimeout(timer); resolve(src); }
+    };
+    img.onerror = function () {
+      if (!done) { done = true; clearTimeout(timer); resolve(null); }
+    };
     img.src = src;
   });
-}
-
-function preloadBackgrounds(list) {
-  return Promise.all(list.map(preloadImage)).then(function (results) {
-    return results.filter(function (src) { return src !== null; });
-  });
-}
-
-function buildPool(validList) {
-  return shuffle(validList.slice());
-}
-
-function pickNext() {
-  if (bgPoolIdx >= bgPool.length) {
-    bgPool = buildPool(validBackgrounds);
-    bgPoolIdx = 0;
-  }
-  return bgPool[bgPoolIdx++];
 }
 
 function startZoom(el) {
   el.style.transition = 'none';
   el.style.transform = 'scale(1)';
   void el.offsetWidth;
-  el.style.transition = 'transform ' + BG_ZOOM + 'ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+  el.style.transition = 'transform ' + BG_ZOOM + 'ms linear';
   el.style.transform = 'scale(' + BG_ZOOM_SCALE + ')';
 }
 
-function runCrossfade(src) {
-  incoming.src = src;
-  incoming.style.transition = 'none';
-  incoming.style.transform = 'scale(1)';
-  incoming.style.opacity = '0';
-  void incoming.offsetWidth;
-
-  incoming.style.transition =
-    'opacity ' + BG_FADE + 'ms ease-in-out, transform ' + BG_ZOOM + 'ms cubic-bezier(0.22, 0.61, 0.36, 1)';
-  incoming.style.opacity = '1';
-  incoming.style.transform = 'scale(' + BG_ZOOM_SCALE + ')';
-
-  current.style.transition = 'opacity ' + BG_FADE + 'ms ease-in-out';
-  current.style.opacity = '0';
-
-  setTimeout(function () {
-    var tmp = current;
-    current = incoming;
-    incoming = tmp;
-  }, BG_FADE + 150);
+function resetLayer(el) {
+  el.style.transition = 'none';
+  el.style.opacity = '0';
+  el.style.transform = 'scale(1)';
 }
 
-function crossfadeTo(src) {
+function pickNext() {
+  if (!bgPool.length) return backgroundCandidates[0];
+  if (bgPoolIdx >= bgPool.length) {
+    bgPool = shuffle(validBackgrounds);
+    bgPoolIdx = 0;
+  }
+  return bgPool[bgPoolIdx++];
+}
+
+function showBackground(src) {
   if (reducedMotion) {
     current.src = src;
     return;
   }
-  // Дожидаемся декодирования, чтобы не было резкого появления
-  incoming.src = src;
-  var finish = function () { runCrossfade(src); };
-  if (typeof incoming.decode === 'function') {
-    incoming.decode().then(finish).catch(finish);
-  } else {
-    var probe = new Image();
-    probe.onload = finish;
-    probe.onerror = finish;
-    probe.src = src;
-  }
+
+  // Предзагружаем и только потом начинаем плавный переход
+  preloadImage(src).then(function (okSrc) {
+    if (!okSrc) {
+      showBackground(pickNext());
+      return;
+    }
+
+    incoming.src = okSrc;
+    resetLayer(incoming);
+    void incoming.offsetWidth;
+
+    incoming.style.transition =
+      'opacity ' + BG_FADE + 'ms ease-in-out, transform ' + BG_ZOOM + 'ms linear';
+    incoming.style.opacity = '1';
+    incoming.style.transform = 'scale(' + BG_ZOOM_SCALE + ')';
+
+    current.style.transition = 'opacity ' + BG_FADE + 'ms ease-in-out';
+    current.style.opacity = '0';
+
+    setTimeout(function () {
+      var tmp = current;
+      current = incoming;
+      incoming = tmp;
+      resetLayer(incoming);
+    }, BG_FADE + 120);
+  });
 }
 
-var validBackgrounds = [];
-preloadBackgrounds(backgroundCandidates).then(function (valid) {
-  validBackgrounds = valid.length ? valid : [backgroundCandidates[0]];
-  bgPool = buildPool(validBackgrounds);
+function startBackgroundCycle() {
+  bgPool = shuffle(validBackgrounds);
   bgPoolIdx = 1;
 
-  // Первый фон тоже случайный
+  // Первый фон — случайный
   current.src = bgPool[0];
   startZoom(current);
 
-  function advance() {
-    crossfadeTo(pickNext());
-    setTimeout(advance, BG_INTERVAL);
-  }
-  setTimeout(advance, BG_INTERVAL);
+  bgTimer = setInterval(function () {
+    showBackground(pickNext());
+  }, BG_INTERVAL);
+}
+
+// Проверяем, какие файлы реально существуют, с таймаутом.
+// Если все отсутствуют — остаётся background-01.png из HTML.
+Promise.all(backgroundCandidates.map(preloadImage)).then(function (results) {
+  var valid = results.filter(function (src) { return !!src; });
+  if (valid.length) validBackgrounds = valid;
+  startBackgroundCycle();
+}).catch(function () {
+  validBackgrounds = ['./assets/background-01.png'];
+  startBackgroundCycle();
 });
 
 /* ---------- Подсказки ---------- */
-const tips = [
+var tips = [
   'Нажми F4, чтобы открыть меню персонажей и классов.',
   'Медик может поднять товарища дефибриллятором.',
   'Разведчик помогает команде увидеть преследующего аниматроника.'
 ];
-let tipIndex = 0;
-setInterval(() => {
+var tipIndex = 0;
+setInterval(function () {
   tipIndex = (tipIndex + 1) % tips.length;
-  document.getElementById('tip').textContent = tips[tipIndex];
+  var tipEl = document.getElementById('tip');
+  if (tipEl) tipEl.textContent = tips[tipIndex];
 }, 9500);
