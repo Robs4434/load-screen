@@ -143,7 +143,7 @@ h1 { margin: 0 0 .85rem; font-size: 1.25rem; font-weight: normal; }
   height: 2.1rem;
 }
 
-/* Хелпи + окно подсказки в стиле скриншота */
+/* Хелпи + окно подсказки */
 .helpy {
   grid-column: 2;
   align-self: end;
@@ -163,7 +163,6 @@ h1 { margin: 0 0 .85rem; font-size: 1.25rem; font-weight: normal; }
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
-/* Хвостик снизу справа, как на скриншоте */
 .tip-box::before {
   content: "";
   position: absolute;
