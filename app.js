@@ -548,15 +548,47 @@ Promise.all(backgroundCandidates.map(preloadImage)).then(function () {
   startBackgrounds();
 });
 
-/* ---------- Подсказки ---------- */
+/* ---------- Подсказки Хелпи ---------- */
 var tips = [
+  'Developers Edition — площадка для авторов портов. Помогаем разработчикам показать свои работы на сервере.',
   'Нажми F4, чтобы открыть меню персонажей и классов.',
   'Медик может поднять товарища дефибриллятором.',
-  'Разведчик помогает команде увидеть преследующего аниматроника.'
+  'Разведчик помогает команде увидеть преследующего аниматроника.',
+  'Следи за шкалой выносливости — бег тратит силы.',
+  'Объединяйтесь с другими выжившими, поодиночке шансов меньше.',
+  'Осматривайся: звуки и тени часто выдают приближение аниматроника.',
+  'Хелпи всегда на связи и подскажет, что делать дальше.'
 ];
+
 var tipIndex = 0;
+var tipEl = document.getElementById('tip');
+var tipCounterEl = document.getElementById('tip-counter');
+var tipFillEl = document.getElementById('tip-progress-fill');
+var TIP_INTERVAL = 9500;
+
+function formatCounter(index, total) {
+  var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  return pad(index) + ' / ' + pad(total);
+}
+
+function animateTipBar() {
+  if (!tipFillEl) return;
+  tipFillEl.style.transition = 'none';
+  tipFillEl.style.width = '0%';
+  void tipFillEl.offsetWidth;
+  tipFillEl.style.transition = 'width ' + TIP_INTERVAL + 'ms linear';
+  tipFillEl.style.width = '100%';
+}
+
+function showTip(index) {
+  if (tipEl) tipEl.textContent = tips[index];
+  if (tipCounterEl) tipCounterEl.textContent = formatCounter(index + 1, tips.length);
+  animateTipBar();
+}
+
+showTip(0);
+
 setInterval(function () {
   tipIndex = (tipIndex + 1) % tips.length;
-  var tipEl = document.getElementById('tip');
-  if (tipEl) tipEl.textContent = tips[tipIndex];
-}, 9500);
+  showTip(tipIndex);
+}, TIP_INTERVAL);
