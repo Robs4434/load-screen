@@ -4,15 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FH: Developers — Подключение</title>
-  <link rel="stylesheet" href="./style.css?v=9">
-  <script defer src="./helpy.js?v=9"></script>
-  <script defer src="./app.js?v=9"></script>
+  <link rel="stylesheet" href="./style.css?v=11">
+  <script defer src="./helpy.js?v=11"></script>
+  <script defer src="./app.js?v=11"></script>
 </head>
 <body>
   <div class="backdrop" aria-hidden="true">
     <img id="background-a" src="./assets/background-01.png" alt="">
     <img id="background-b" alt="">
   </div>
+  <img
+    class="corner-gif"
+    src="https://media.tenor.com/9b1a4urPqIEAAAAj/bear5-running.gif"
+    alt=""
+    aria-hidden="true"
+    referrerpolicy="no-referrer"
+  >
   <main>
     <header>
       <img class="logo" src="./assets/logo.png" alt="FH: Developers Edition">
@@ -29,7 +36,16 @@
       </section>
     </div>
     <aside class="helpy">
-      <p id="tip">Нажми F4, чтобы открыть меню персонажей и классов.</p>
+      <div class="tip-box" id="tip-box">
+        <div class="tip-header">
+          <span class="tip-label">ХЕЛПИ НА СВЯЗИ</span>
+          <span class="tip-counter" id="tip-counter">01 / 08</span>
+        </div>
+        <p id="tip">Developers Edition — площадка для авторов портов. Помогаем разработчикам показать свои работы на сервере.</p>
+        <div class="tip-progress">
+          <div class="tip-progress-fill" id="tip-progress-fill"></div>
+        </div>
+      </div>
       <canvas id="helpy" width="400" height="400" role="img" aria-label="Хелпи"><img src="./assets/helpy.png" alt="Хелпи"></canvas>
     </aside>
     <section class="loading" aria-label="Подключение">
