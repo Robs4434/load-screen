@@ -90,24 +90,35 @@ window.GameDetails = (_name, _url, map, _max, _steam, _mode, volume) => {
 mapName.textContent = new URLSearchParams(location.search).get('map') || '';
 playMusic();
 
-/* ---------- Общий рендер карточек Steam ---------- */
+/* ---------- Steam-карточки ---------- */
+var EMPTY_AVATAR =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">' +
+    '<rect width="64" height="64" fill="#181818"/>' +
+    '<circle cx="32" cy="24" r="11" fill="#333"/>' +
+    '<path d="M12 56c3-11 11-16 20-16s17 5 20 16" fill="#333"/>' +
+    '</svg>'
+  );
+
 function createSteamItem(fallbackAvatar, fallbackName) {
   var li = document.createElement('li');
   var img = document.createElement('img');
   img.width = 64;
   img.height = 64;
   img.alt = '';
-  img.src = fallbackAvatar;
+  img.src = fallbackAvatar || EMPTY_AVATAR;
+  img.onerror = function () { img.onerror = null; img.src = EMPTY_AVATAR; };
   var span = document.createElement('span');
-  span.textContent = fallbackName;
+  span.textContent = fallbackName || '';
   li.appendChild(img);
   li.appendChild(span);
   return li;
 }
 
-function applySteamProfile(container, index, player) {
+function applySteamProfile(listElement, index, player) {
   if (!player) return;
-  var li = container.children[index];
+  var li = listElement.children[index];
   if (!li) return;
   if (player.avatar) {
     var img = li.querySelector('img');
@@ -119,27 +130,21 @@ function applySteamProfile(container, index, player) {
   }
 }
 
-function loadSteamProfile(container, steamId) {
-  var url = 'https://playerdb.co/api/player/steam/' + encodeURIComponent(steamId);
-  var controller = null;
-  var timeoutId = null;
-  if (typeof AbortController !== 'undefined') {
-    controller = new AbortController();
-    timeoutId = setTimeout(function () { controller.abort(); }, 5000);
-  }
-  fetch(url, controller ? { signal: controller.signal } : undefined)
-    .then(function (response) {
-      if (timeoutId) clearTimeout(timeoutId);
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      return response.json();
-    })
-    .then(function (json) {
-      var player = json && json.data && json.data.player;
-      if (player) applySteamProfile(container, Array.prototype.indexOf.call(container.children, container.querySelector('li[data-steam="' + steamId + '"]')), player);
-    })
-    .catch(function () {
-      if (timeoutId) clearTimeout(timeoutId);
-    });
+function loadSteamProfile(listElement, index, steamId) {
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', 'https://playerdb.co/api/player/steam/' + encodeURIComponent(steamId), true);
+  xhr.timeout = 7000;
+  xhr.onreadystatechange = function () {
+    if (xhr.readyState !== 4) return;
+    if (xhr.status >= 200 && xhr.status < 300) {
+      try {
+        var json = JSON.parse(xhr.responseText);
+        var player = json && json.data && json.data.player;
+        if (player) applySteamProfile(listElement, index, player);
+      } catch (e) {}
+    }
+  };
+  xhr.send();
 }
 
 /* ---------- Создатели проекта ---------- */
@@ -154,12 +159,10 @@ function renderOwners() {
   if (!creatorsList) return;
   creatorsList.innerHTML = '';
   owners.forEach(function (owner) {
-    var li = createSteamItem(owner.fallbackAvatar, owner.fallbackName);
-    li.dataset.steam = owner.steam;
-    creatorsList.appendChild(li);
+    creatorsList.appendChild(createSteamItem(owner.fallbackAvatar, owner.fallbackName));
   });
-  owners.forEach(function (owner) {
-    loadSteamProfile(creatorsList, owner.steam);
+  owners.forEach(function (owner, i) {
+    loadSteamProfile(creatorsList, i, owner.steam);
   });
 }
 
@@ -180,20 +183,18 @@ function renderTeam() {
   if (!teamList) return;
   teamList.innerHTML = '';
   teamMembers.forEach(function (member) {
-    var li = createSteamItem(member.fallbackAvatar, member.fallbackName);
-    li.dataset.steam = member.steam;
-    teamList.appendChild(li);
+    teamList.appendChild(createSteamItem(member.fallbackAvatar, member.fallbackName));
   });
-  teamMembers.forEach(function (member) {
-    loadSteamProfile(teamList, member.steam);
+  teamMembers.forEach(function (member, i) {
+    loadSteamProfile(teamList, i, member.steam);
   });
 }
 
 renderOwners();
 renderTeam();
 
-/* ---------- Фоны: случайный первый, ускоренный зум, плавное растворение ---------- */
-var backgrounds = [
+/* ---------- Фоны ---------- */
+var backgroundCandidates = [
   './assets/background-01.png',
   './assets/background-02.png',
   './assets/background-03.png',
@@ -208,15 +209,15 @@ var bgA = document.getElementById('background-a');
 var bgB = document.getElementById('background-b');
 var current = bgA;
 var incoming = bgB;
-var bgPool = [];
-var bgPoolIdx = 0;
 
-var BG_INTERVAL = 12000;   // время между сменами
-var BG_FADE = 2000;        // длительность растворения
-var BG_ZOOM = 8000;        // длительность приближения
-var BG_ZOOM_SCALE = 1.12;  // конечный масштаб
+var BG_INTERVAL = 10000;   // смена каждые 10 секунд
+var BG_FADE = 2200;        // плавное растворение 2.2 секунды
+var BG_ZOOM = 5000;        // заметный зум за 5 секунд
+var BG_ZOOM_SCALE = 1.18;  // конечный масштаб
 
 var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var bgPool = [];
+var bgPoolIdx = 0;
 
 function shuffle(array) {
   var a = array.slice();
@@ -227,13 +228,28 @@ function shuffle(array) {
   return a;
 }
 
-function buildPool() {
-  return shuffle(backgrounds.slice());
+function preloadImage(src) {
+  return new Promise(function (resolve) {
+    var img = new Image();
+    img.onload = function () { resolve(src); };
+    img.onerror = function () { resolve(null); };
+    img.src = src;
+  });
+}
+
+function preloadBackgrounds(list) {
+  return Promise.all(list.map(preloadImage)).then(function (results) {
+    return results.filter(function (src) { return src !== null; });
+  });
+}
+
+function buildPool(validList) {
+  return shuffle(validList.slice());
 }
 
 function pickNext() {
   if (bgPoolIdx >= bgPool.length) {
-    bgPool = buildPool();
+    bgPool = buildPool(validBackgrounds);
     bgPoolIdx = 0;
   }
   return bgPool[bgPoolIdx++];
@@ -243,28 +259,22 @@ function startZoom(el) {
   el.style.transition = 'none';
   el.style.transform = 'scale(1)';
   void el.offsetWidth;
-  el.style.transition = 'transform ' + BG_ZOOM + 'ms linear';
+  el.style.transition = 'transform ' + BG_ZOOM + 'ms cubic-bezier(0.22, 0.61, 0.36, 1)';
   el.style.transform = 'scale(' + BG_ZOOM_SCALE + ')';
 }
 
-function crossfadeTo(src) {
-  if (reducedMotion) {
-    current.src = src;
-    return;
-  }
-
-  // Входящий слой
+function runCrossfade(src) {
   incoming.src = src;
   incoming.style.transition = 'none';
   incoming.style.transform = 'scale(1)';
   incoming.style.opacity = '0';
   void incoming.offsetWidth;
+
   incoming.style.transition =
-    'opacity ' + BG_FADE + 'ms ease-in-out, transform ' + BG_ZOOM + 'ms linear';
+    'opacity ' + BG_FADE + 'ms ease-in-out, transform ' + BG_ZOOM + 'ms cubic-bezier(0.22, 0.61, 0.36, 1)';
   incoming.style.opacity = '1';
   incoming.style.transform = 'scale(' + BG_ZOOM_SCALE + ')';
 
-  // Уходящий слой
   current.style.transition = 'opacity ' + BG_FADE + 'ms ease-in-out';
   current.style.opacity = '0';
 
@@ -275,17 +285,40 @@ function crossfadeTo(src) {
   }, BG_FADE + 150);
 }
 
-// Первый фон — случайный
-bgPool = buildPool();
-bgPoolIdx = 1;
-current.src = bgPool[0];
-startZoom(current);
-
-function advance() {
-  crossfadeTo(pickNext());
-  setTimeout(advance, BG_INTERVAL);
+function crossfadeTo(src) {
+  if (reducedMotion) {
+    current.src = src;
+    return;
+  }
+  // Дожидаемся декодирования, чтобы не было резкого появления
+  incoming.src = src;
+  var finish = function () { runCrossfade(src); };
+  if (typeof incoming.decode === 'function') {
+    incoming.decode().then(finish).catch(finish);
+  } else {
+    var probe = new Image();
+    probe.onload = finish;
+    probe.onerror = finish;
+    probe.src = src;
+  }
 }
-setTimeout(advance, BG_INTERVAL);
+
+var validBackgrounds = [];
+preloadBackgrounds(backgroundCandidates).then(function (valid) {
+  validBackgrounds = valid.length ? valid : [backgroundCandidates[0]];
+  bgPool = buildPool(validBackgrounds);
+  bgPoolIdx = 1;
+
+  // Первый фон тоже случайный
+  current.src = bgPool[0];
+  startZoom(current);
+
+  function advance() {
+    crossfadeTo(pickNext());
+    setTimeout(advance, BG_INTERVAL);
+  }
+  setTimeout(advance, BG_INTERVAL);
+});
 
 /* ---------- Подсказки ---------- */
 const tips = [
