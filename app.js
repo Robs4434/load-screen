@@ -254,16 +254,17 @@ var bgB = document.getElementById('background-b');
 var current = bgA;
 var incoming = bgB;
 
-var BG_INTERVAL = 11000;
-var BG_FADE = 2200;
-var BG_ZOOM = 11000;
-var BG_ZOOM_SCALE = 1.18;
+/* Дольше держим, дальше приближаем */
+var BG_INTERVAL = 22000;   // полная смена раз в 22 секунды
+var BG_FADE = 2600;        // плавное растворение 2.6 секунды
+var BG_ZOOM = 16000;       // приближение идёт 16 секунд
+var BG_ZOOM_SCALE = 1.35;  // и доходит до масштаба 1.35
 
 var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 var bgPool = [];
 var bgPoolIdx = 0;
 var validBackgrounds = backgroundCandidates.slice();
-var bgTimer = null;
+var lastBg = null;
 
 function shuffle(array) {
   var a = array.slice();
@@ -313,7 +314,16 @@ function pickNext() {
     bgPool = shuffle(validBackgrounds);
     bgPoolIdx = 0;
   }
-  return bgPool[bgPoolIdx++];
+  var next = bgPool[bgPoolIdx++];
+  if (validBackgrounds.length > 1 && next === lastBg) {
+    if (bgPoolIdx >= bgPool.length) {
+      bgPool = shuffle(validBackgrounds);
+      bgPoolIdx = 0;
+    }
+    next = bgPool[bgPoolIdx++];
+  }
+  lastBg = next;
+  return next;
 }
 
 function showBackground(src) {
@@ -322,7 +332,6 @@ function showBackground(src) {
     return;
   }
 
-  // Предзагружаем и только потом начинаем плавный переход
   preloadImage(src).then(function (okSrc) {
     if (!okSrc) {
       showBackground(pickNext());
@@ -353,18 +362,16 @@ function showBackground(src) {
 function startBackgroundCycle() {
   bgPool = shuffle(validBackgrounds);
   bgPoolIdx = 1;
+  lastBg = bgPool[0];
 
-  // Первый фон — случайный
   current.src = bgPool[0];
   startZoom(current);
 
-  bgTimer = setInterval(function () {
+  setInterval(function () {
     showBackground(pickNext());
   }, BG_INTERVAL);
 }
 
-// Проверяем, какие файлы реально существуют, с таймаутом.
-// Если все отсутствуют — остаётся background-01.png из HTML.
 Promise.all(backgroundCandidates.map(preloadImage)).then(function (results) {
   var valid = results.filter(function (src) { return !!src; });
   if (valid.length) validBackgrounds = valid;
