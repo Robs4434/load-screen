@@ -315,7 +315,7 @@ var teamMembers = [
   { steamPath: 'profiles/76561199020147973', fallbackName: 'Участник 4' },
   { steamPath: 'profiles/76561199795101456', fallbackName: 'Участник 5' },
   { steamPath: 'profiles/76561198742435753', fallbackName: 'Участник 6' },
-  { steamPath: 'id/PageNotFoundERROR404', fallbackName: 'PageNotFoundERROR404' }
+  { steamPath: 'profiles/76561199852136597', fallbackName: 'Участник 7' }
 ];
 
 var steamQueue = [];
@@ -372,7 +372,9 @@ var backgroundCandidates = [
   './assets/background-05.png',
   './assets/background-06.png',
   './assets/background-07.png',
-  './assets/background-08.png'
+  './assets/background-08.png',
+  './assets/background-09.png',
+  './assets/background-10.png'
 ];
 
 var bgA = document.getElementById('background-a');
