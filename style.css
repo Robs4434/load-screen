@@ -242,26 +242,13 @@ progress { display: block; width: 100%; height: .3rem; margin-top: .6rem; accent
 
 footer {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
   flex-wrap: wrap;
   gap: .35rem 2rem;
   width: 100%;
   color: #aaa;
   font-size: .7rem;
-}
-
-.footer-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .35rem 2rem;
-}
-
-.footer-right {
-  margin-left: auto;
-  text-align: right;
-  white-space: nowrap;
 }
 
 @media (max-width: 650px) {
