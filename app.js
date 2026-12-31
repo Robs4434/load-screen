@@ -315,7 +315,8 @@ var teamMembers = [
   { steamPath: 'profiles/76561199020147973', fallbackName: 'Участник 4' },
   { steamPath: 'profiles/76561199795101456', fallbackName: 'Участник 5' },
   { steamPath: 'profiles/76561198742435753', fallbackName: 'Участник 6' },
-  { steamPath: 'profiles/76561199852136597', fallbackName: 'Участник 7' }
+  { steamPath: 'profiles/76561199852136597', fallbackName: 'Участник 7' },
+  { steamPath: 'profiles/76561199195367936', fallbackName: 'Участник 8' }
 ];
 
 var steamQueue = [];
